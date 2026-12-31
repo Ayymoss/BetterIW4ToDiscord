@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+﻿using System.Runtime.CompilerServices;
 using BetterIW4ToDiscord.Configuration;
 using BetterIW4ToDiscord.WebHook.Components;
 using BetterIW4ToDiscord.WebHook.Hooks;
@@ -21,7 +21,7 @@ public class Plugin : IPluginV2
     private readonly Resources _resources;
     public string Name => "Better IW4 To Discord";
     public string Author => "Amos";
-    public string Version => "2026-10-05";
+    public string Version => "2026-12-31";
 
     public Plugin(WebHookDispatcher webHookDispatcher, WebHookManager webhookManager, ConfigurationRoot config, Resources resources)
     {
@@ -47,11 +47,19 @@ public class Plugin : IPluginV2
         IGameServerEventSubscriptions.ConnectionInterrupted += OnConnectionInterrupted;
         IGameServerEventSubscriptions.ConnectionRestored += OnConnectionRestored;
         IGameServerEventSubscriptions.MonitoringStarted += OnMonitoringStarted;
+        IGameServerEventSubscriptions.ServerRemoved += OnServerRemoved;
 
         IGameEventSubscriptions.ClientMessaged += OnClientMessaged;
 
         IManagementEventSubscriptions.Load += OnLoad;
+
+        // IW4MAdmin 2026.11.23.2 and older do not have it
+        if (typeof(IManagementEventSubscriptions).GetEvent("ClientMoved") is not null) SubscribeToMoves();
     }
+
+    // On its own, as a method that names an event IW4MAdmin does not have cannot run at all
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void SubscribeToMoves() => IManagementEventSubscriptions.ClientMoved += OnClientMoved;
 
     public static void RegisterDependencies(IServiceCollection serviceCollection)
     {
@@ -94,6 +102,10 @@ public class Plugin : IPluginV2
     private async Task OnMonitoringStarted(MonitorStartEvent startEvent, CancellationToken token) =>
         await _webhookManager.BuildServerStatusEmbedAsync(startEvent.Server, "Monitoring started on", 3394699, token);
 
+    // Not MonitoringStopped, which is also raised for every server when IW4MAdmin stops
+    private async Task OnServerRemoved(ServerRemoveEvent removeEvent, CancellationToken token) =>
+        await _webhookManager.BuildServerStatusEmbedAsync(removeEvent.Server, "Monitoring stopped on", 10029348, token);
+
     private async Task OnConnectionRestored(ConnectionRestoreEvent restoreEvent, CancellationToken token) =>
         await _webhookManager.BuildServerStatusEmbedAsync(restoreEvent.Server, "Restored started to", 3394611, token);
 
@@ -105,6 +117,14 @@ public class Plugin : IPluginV2
 
     private async Task OnClientStateAuthorized(ClientStateAuthorizeEvent authorizeEvent, CancellationToken token) =>
         await _webhookManager.BuildClientConnectionEmbedAsync(authorizeEvent.Client, "Connected", 96820, token);
+
+    // Neither a disconnect nor a connect. Without a previous client they stay on the same server for IW4MAdmin, and those
+    // who were not authorized before the move are still to be announced as connected
+    private Task OnClientMoved(ClientMoveEvent moveEvent, CancellationToken token) =>
+        moveEvent.Move.PreviousClient is { IsAuthorized: true } previous
+            ? _webhookManager.BuildClientConnectionEmbedAsync(moveEvent.Client,
+                $"Moved from **{previous.CurrentServer.ServerName.StripColors()}**", 3394699, token)
+            : Task.CompletedTask;
 
     private async Task OnClientPenaltyRevoked(ClientPenaltyRevokeEvent revokeEvent, CancellationToken token) =>
         await _webhookManager.OnClientPenaltyAsync(revokeEvent.Client, revokeEvent.Penalty, token);

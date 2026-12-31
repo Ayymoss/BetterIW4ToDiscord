@@ -7,7 +7,7 @@
 2. Restart IW4MAdmin.
 3. Create necessary channels in your Discord server.
 4. Create the webhooks for each channel.
-5. Open `IW4MAdmin/Configuration/BetterIW4ToDiscord.json`, you'll see something like:
+5. Open `IW4MAdmin/Plugins/BetterIW4ToDiscord/BetterIW4ToDiscord.json` (`IW4MAdmin/Configuration/BetterIW4ToDiscord.json` in version `2026.11.23.2`), you'll see something like:
 ```json
 "WebHooks": {
   "ServerStatus": "",
@@ -21,7 +21,7 @@
 7. Restart IW4MAdmin.
 
 ## Requirements
-- IW4MAdmin version `2024.6.29.807` or later.
+- IW4MAdmin version `2026.11.23.2` or later.
 
 ### Acknowledgements
 - [Zwambro](https://github.com/Zwambro) for the original plugin.
